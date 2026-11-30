@@ -1,0 +1,1560 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Audit Sampling 3D Pro Suite — Bab 17 (Arens 18th Ed.)</title>
+
+  <!-- Google Fonts: IBM Plex Sans & IBM Plex Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- KaTeX for Mathematical Rendering -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- Three.js r128 & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"IBM Plex Sans"', 'sans-serif'],
+            mono: ['"IBM Plex Mono"', 'monospace'],
+          },
+          colors: {
+            void: '#0B0F17',
+            surface: '#121824',
+            elevated: '#192231',
+            gold: {
+              DEFAULT: '#C9A35F',
+              light: '#E6C88A',
+              dark: '#967438'
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #0B0F17;
+      color: #F1F5F9;
+      font-family: 'IBM Plex Sans', sans-serif;
+      overflow: hidden;
+    }
+
+    /* Glassmorphism HUD */
+    .hud-glass {
+      background: rgba(15, 21, 32, 0.78);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(201, 163, 95, 0.28);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    }
+
+    .hud-subtle {
+      background: rgba(18, 24, 36, 0.72);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+
+    /* Projected 3D Labels */
+    .node-label-3d {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      pointer-events: auto;
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.2s ease, background-color 0.2s ease;
+      white-space: nowrap;
+      user-select: none;
+    }
+    .node-label-3d:hover {
+      transform: translate(-50%, -105%) scale(1.05);
+      z-index: 30;
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: rgba(11, 15, 23, 0.6); }
+    ::-webkit-scrollbar-thumb { background: rgba(201, 163, 95, 0.4); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #C9A35F; }
+
+    /* Range Input */
+    input[type="range"] {
+      -webkit-appearance: none;
+      background: #1E293B;
+      height: 5px;
+      border-radius: 3px;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #C9A35F;
+      border: 2px solid #0B0F17;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(201, 163, 95, 0.7);
+    }
+
+    .katex { font-size: 0.98em; color: #F8FAFC; }
+  </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden select-none">
+
+  <!-- ==================== 3D FULLSCREEN CANVAS CONTAINER ==================== -->
+  <div id="canvas-3d-wrapper" class="absolute inset-0 w-full h-full z-0">
+    <canvas id="three-canvas" class="w-full h-full block"></canvas>
+    <!-- Projected HTML Labels Overlay -->
+    <div id="labels-overlay" class="absolute inset-0 pointer-events-none overflow-hidden z-10"></div>
+  </div>
+
+  <!-- ==================== TOP HUD BAR ==================== -->
+  <header class="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- Brand & Title -->
+    <div class="hud-glass rounded-xl px-4 py-2.5 flex items-center gap-3 pointer-events-auto">
+      <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-[#C9A35F] to-[#8C682B] flex items-center justify-center text-[#0B0F17] shadow-lg shadow-[#C9A35F]/20 shrink-0">
+        <i data-lucide="box" class="w-5 h-5 stroke-[2.2]"></i>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="font-bold text-sm md:text-base text-white tracking-tight">AuditSampling <span class="text-[#C9A35F]">3D Pro</span></h1>
+          <span class="hidden sm:inline-block px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-[#C9A35F]/20 text-[#E6C88A] border border-[#C9A35F]/40">
+            ARENS ED. 18 • BAB 17
+          </span>
+        </div>
+        <p class="text-[11px] text-slate-400 hidden md:block">Pengujian Rinci Saldo — Putar, Zoom &amp; Klik Nodus 3D</p>
+      </div>
+    </div>
+
+    <!-- 3D Mode Switcher (Pipeline 3D vs Stratified & MUS 3D) -->
+    <div class="hud-glass rounded-xl p-1 flex items-center gap-1 pointer-events-auto">
+      <button onclick="set3DSceneMode('pipeline')" id="mode-btn-pipeline" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#C9A35F] text-[#0B0F17] flex items-center gap-1.5 transition cursor-pointer">
+        <i data-lucide="git-fork" class="w-3.5 h-3.5"></i>
+        <span>Arsitektur 3D Pipeline</span>
+      </button>
+      <button onclick="set3DSceneMode('strata')" id="mode-btn-strata" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white flex items-center gap-1.5 transition cursor-pointer">
+        <i data-lucide="bar-chart-3" class="w-3.5 h-3.5 text-[#C9A35F]"></i>
+        <span>Strata &amp; MUS 3D</span>
+      </button>
+    </div>
+
+    <!-- Module Drawers Launcher -->
+    <div class="hud-glass rounded-xl p-1 flex items-center gap-1 pointer-events-auto overflow-x-auto max-w-full">
+      <button onclick="openDrawer('fourteen')" id="drw-btn-fourteen" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-200 hover:bg-white/10 flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap">
+        <i data-lucide="check-square" class="w-3.5 h-3.5 text-[#C9A35F]"></i>
+        <span>14 Langkah</span>
+        <span id="hud-check-badge" class="font-mono text-[10px] px-1.5 bg-[#C9A35F]/20 text-[#E6C88A] rounded">0/14</span>
+      </button>
+      <button onclick="openDrawer('mus')" id="drw-btn-mus" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-200 hover:bg-white/10 flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap">
+        <i data-lucide="calculator" class="w-3.5 h-3.5 text-[#C9A35F]"></i>
+        <span>Kalkulator MUS</span>
+      </button>
+      <button onclick="openDrawer('variables')" id="drw-btn-variables" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-200 hover:bg-white/10 flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap">
+        <i data-lucide="activity" class="w-3.5 h-3.5 text-[#C9A35F]"></i>
+        <span>Variables &amp; Kurva</span>
+      </button>
+      <button onclick="openDrawer('quiz')" id="drw-btn-quiz" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-200 hover:bg-white/10 flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap">
+        <i data-lucide="award" class="w-3.5 h-3.5 text-[#C9A35F]"></i>
+        <span>Kuis CPA</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== 3D SIMULATION & CAMERA CONTROLS (TOP-LEFT SUB BAR) ==================== -->
+  <div id="pipeline-controls-hud" class="absolute top-20 left-3 z-20 flex flex-col gap-2 pointer-events-none max-w-xs sm:max-w-md">
+    <!-- Simulation Runner -->
+    <div class="hud-glass rounded-xl p-2 flex flex-wrap items-center gap-1.5 pointer-events-auto w-fit">
+      <button onclick="start3DSimulation('accept')" id="btn-sim-accept" class="px-3 py-1.5 rounded-lg bg-gradient-to-r from-[#C9A35F] to-[#A68241] hover:from-[#E6C88A] hover:to-[#C9A35F] text-[#0B0F17] font-bold text-xs flex items-center gap-1.5 shadow cursor-pointer transition">
+        <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
+        <span>Simulasi Lolos (Bound &le; TM)</span>
+      </button>
+      <button onclick="start3DSimulation('reject')" id="btn-sim-reject" class="px-3 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition">
+        <i data-lucide="alert-octagon" class="w-3.5 h-3.5"></i>
+        <span>Simulasi Tolak (Bound &gt; TM)</span>
+      </button>
+      <button onclick="stop3DSimulation()" id="btn-sim-stop" class="hidden px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-mono cursor-pointer">
+        Stop
+      </button>
+    </div>
+
+    <!-- Camera Presets -->
+    <div class="hud-subtle rounded-xl px-2.5 py-1.5 flex items-center gap-1 pointer-events-auto w-fit">
+      <span class="text-[10px] font-mono text-slate-400 mr-1">KAMERA:</span>
+      <button onclick="setCameraPreset('overview')" class="px-2 py-0.5 rounded text-[11px] font-mono text-slate-200 hover:bg-[#C9A35F]/20 hover:text-[#E6C88A] cursor-pointer">3D Overview</button>
+      <button onclick="setCameraPreset('phase1')" class="px-2 py-0.5 rounded text-[11px] font-mono text-sky-300 hover:bg-sky-500/20 cursor-pointer">Fase I</button>
+      <button onclick="setCameraPreset('phase2')" class="px-2 py-0.5 rounded text-[11px] font-mono text-purple-300 hover:bg-purple-500/20 cursor-pointer">Fase II</button>
+      <button onclick="setCameraPreset('phase3')" class="px-2 py-0.5 rounded text-[11px] font-mono text-emerald-300 hover:bg-emerald-500/20 cursor-pointer">Fase III</button>
+      <button onclick="setCameraPreset('top')" class="px-2 py-0.5 rounded text-[11px] font-mono text-slate-200 hover:bg-white/10 cursor-pointer">Top</button>
+    </div>
+
+    <!-- Live Simulation Ticker -->
+    <div id="sim-live-ticker" class="hidden hud-glass rounded-xl p-3 border border-[#C9A35F]/50 pointer-events-auto">
+      <div class="flex items-center justify-between text-[10px] font-mono text-[#E6C88A] mb-1">
+        <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#E6C88A] animate-ping"></span> ALUR DATA AUDIT AKTIF</span>
+        <span id="sim-ticker-step">1/11</span>
+      </div>
+      <p id="sim-ticker-text" class="text-xs text-slate-200 leading-snug">Menginisialisasi paket audit...</p>
+    </div>
+  </div>
+
+  <!-- ==================== STRATA & MUS 3D CONTROLS (HIDDEN BY DEFAULT) ==================== -->
+  <div id="strata-controls-hud" class="hidden absolute top-20 left-3 z-20 hud-glass rounded-xl p-4 w-80 pointer-events-auto space-y-3">
+    <div class="flex items-center justify-between border-b border-slate-700/60 pb-2">
+      <span class="text-xs font-bold text-white flex items-center gap-1.5">
+        <i data-lucide="layers" class="w-4 h-4 text-[#C9A35F]"></i>
+        Populasi Terstratifikasi &amp; MUS 3D
+      </span>
+      <span class="text-[10px] font-mono text-[#E6C88A]">PPS SWEEPER</span>
+    </div>
+    <p class="text-[11px] text-slate-300 leading-relaxed">
+      Tinggi balok 3D merepresentasikan nilai saldo akun piutang. <strong>Bidang Sinar Emas</strong> adalah batas Interval MUS ($I): setiap balok yang menembus bidang emas otomatis terpilih 100%.
+    </p>
+    <div class="space-y-2 text-xs">
+      <div class="flex justify-between font-mono text-[11px]">
+        <span class="text-slate-400">Sampling Interval (I):</span>
+        <span id="strata-int-val" class="text-[#E6C88A] font-bold">$15.000</span>
+      </div>
+      <input type="range" id="strata-int-slider" min="8000" max="30000" step="1000" value="15000" oninput="updateStrata3D(this.value)" class="w-full">
+    </div>
+    <div class="grid grid-cols-3 gap-1.5 text-[10px] font-mono text-center pt-1">
+      <div class="p-1.5 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300">
+        <div>STRATUM 1</div>
+        <div class="font-bold">Uji 100%</div>
+      </div>
+      <div class="p-1.5 rounded bg-sky-500/15 border border-sky-500/40 text-sky-300">
+        <div>STRATUM 2</div>
+        <div class="font-bold">Menengah</div>
+      </div>
+      <div class="p-1.5 rounded bg-purple-500/15 border border-purple-500/40 text-purple-300">
+        <div>STRATUM 3</div>
+        <div class="font-bold">Kecil</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== BOTTOM FLOATING NODE INSPECTOR HUD ==================== -->
+  <div id="bottom-inspector-hud" class="absolute bottom-3 left-3 right-3 z-20 hud-glass rounded-2xl p-3.5 md:p-4 pointer-events-auto transition-all duration-300">
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <!-- Left: Node Identity & Description -->
+      <div class="lg:w-5/12 space-y-1">
+        <div class="flex items-center gap-2">
+          <span id="hud-node-badge" class="px-2 py-0.5 rounded font-mono text-[10px] font-bold bg-[#C9A35F]/20 text-[#E6C88A] border border-[#C9A35F]/40">
+            LANGKAH 9 • ALGORITMA UTAMA
+          </span>
+          <span class="text-[10px] font-mono text-slate-400">Klik balok 3D mana pun untuk inspeksi</span>
+        </div>
+        <h2 id="hud-node-title" class="font-bold text-sm md:text-base text-white">Kalkulasi Ukuran Sampel Awal (n)</h2>
+        <p id="hud-node-desc" class="text-xs text-slate-300 leading-relaxed">
+          Menghitung jumlah item sampel yang harus diperiksa untuk membatasi risiko salah terima (ARIA) pada tingkat yang ditetapkan, setelah memisahkan akun bersaldo &ge; TM untuk diuji 100%.
+        </p>
+      </div>
+
+      <!-- Center: KaTeX Formula -->
+      <div class="lg:w-4/12 bg-[#0B0F17]/80 border border-[#C9A35F]/30 rounded-xl p-3">
+        <div class="text-[10px] font-mono text-[#C9A35F] uppercase mb-1">Formulasi Audit &amp; Logika</div>
+        <div id="hud-node-formula" class="text-xs overflow-x-auto">
+          $$n = \frac{\text{Populasi Tersampel} \times \text{Confidence Factor}}{\text{Tolerable Misstatement (TM)}}$$
+        </div>
+      </div>
+
+      <!-- Right: Working Papers Output -->
+      <div class="lg:w-3/12 space-y-1">
+        <div class="text-[10px] font-mono text-[#C9A35F] uppercase">Output Kertas Kerja Audit</div>
+        <ul id="hud-node-outputs" class="text-[11px] text-slate-300 space-y-1 list-disc pl-4">
+          <li>Audit Sampling Plan Workpaper</li>
+          <li>Daftar Key Items (&ge; TM) Uji 100%</li>
+          <li>Justifikasi ARIA &amp; Confidence Factor</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== INTERACTIVE SLIDE-OVER DRAWER FOR MODULES ==================== -->
+  <div id="module-drawer" class="fixed inset-y-0 right-0 z-40 w-full md:w-[680px] lg:w-[760px] bg-[#0F1520]/95 backdrop-blur-xl border-l border-[#C9A35F]/40 shadow-2xl transform translate-x-full transition-transform duration-300 ease-out flex flex-col">
+    <!-- Drawer Header -->
+    <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-[#0B0F17]">
+      <div class="flex items-center gap-2.5">
+        <span class="w-2.5 h-2.5 rounded-full bg-[#C9A35F]"></span>
+        <h3 id="drawer-title" class="font-bold text-base text-white">Modul Pembelajaran Audit Sampling</h3>
+      </div>
+      <button onclick="closeDrawer()" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center gap-1 text-xs font-mono cursor-pointer">
+        <i data-lucide="x" class="w-4 h-4"></i> Tutup [ESC]
+      </button>
+    </div>
+
+    <!-- Drawer Scrollable Body -->
+    <div class="p-5 overflow-y-auto flex-1 space-y-6 select-text">
+
+      <!-- DRAWER TAB 1: 14 LANGKAH NONSTATISTIK -->
+      <div id="drawer-sec-fourteen" class="hidden space-y-4">
+        <div class="flex items-center justify-between bg-[#161E2E] p-3.5 rounded-xl border border-slate-700/70">
+          <div>
+            <div class="text-xs font-bold text-white">Checklist Program Audit 14 Langkah (Tabel 17-1 Arens)</div>
+            <div class="text-[11px] text-slate-400">Tandai langkah yang telah dipahami atau diselesaikan</div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="drw-progress-text" class="font-mono text-xs font-bold text-[#E6C88A]">0 / 14</span>
+            <button onclick="resetChecklist()" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] font-mono text-slate-300 cursor-pointer">Reset</button>
+          </div>
+        </div>
+        <div id="fourteen-list-container" class="space-y-4"></div>
+      </div>
+
+      <!-- DRAWER TAB 2: KALKULATOR MUS CUSTOM ROW BUILDER -->
+      <div id="drawer-sec-mus" class="hidden space-y-4">
+        <div class="bg-[#161E2E] p-4 rounded-xl border border-slate-700/70 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-white">Parameter Populasi &amp; Risiko MUS (PPS)</span>
+            <button onclick="resetMUSDefault()" class="text-[11px] font-mono text-[#C9A35F] hover:underline cursor-pointer">Muat Tabel 17-8 Arens</button>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div>
+              <label class="block font-mono text-[10px] text-slate-400 mb-1">Nilai Buku ($)</label>
+              <input type="number" id="mus-pop" value="1200000" oninput="recalcMUS()" class="w-full bg-[#0B0F17] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-white">
+            </div>
+            <div>
+              <label class="block font-mono text-[10px] text-slate-400 mb-1">Ukuran Sampel (n)</label>
+              <input type="number" id="mus-n" value="100" oninput="recalcMUS()" class="w-full bg-[#0B0F17] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-white">
+            </div>
+            <div>
+              <label class="block font-mono text-[10px] text-slate-400 mb-1">Tolerable Misst. ($)</label>
+              <input type="number" id="mus-tm" value="50000" oninput="recalcMUS()" class="w-full bg-[#0B0F17] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-white">
+            </div>
+            <div>
+              <label class="block font-mono text-[10px] text-slate-400 mb-1">ARIA (Beta Risk)</label>
+              <select id="mus-aria" onchange="recalcMUS()" class="w-full bg-[#0B0F17] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-white">
+                <option value="5" selected>5% (Factor 3.00)</option>
+                <option value="10">10% (Factor 2.31)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Custom Misstatement Rows -->
+        <div class="bg-[#161E2E] p-4 rounded-xl border border-slate-700/70 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono text-slate-300">TEMUAN SALAH SAJI SAMPEL (OVERSTATEMENT)</span>
+            <button onclick="addMUSRow()" class="px-2.5 py-1 rounded bg-[#C9A35F]/20 hover:bg-[#C9A35F]/30 text-[#E6C88A] border border-[#C9A35F]/40 text-xs font-mono flex items-center gap-1 cursor-pointer">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i> Tambah Baris
+            </button>
+          </div>
+          <div class="overflow-x-auto border border-slate-700/70 rounded-lg">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-[#0B0F17] text-slate-400 font-mono text-[10px] uppercase">
+                <tr>
+                  <th class="px-3 py-2">#</th>
+                  <th class="px-3 py-2">Nilai Buku ($)</th>
+                  <th class="px-3 py-2">Nilai Audit ($)</th>
+                  <th class="px-3 py-2">Tainting</th>
+                  <th class="px-3 py-2">Proyeksi</th>
+                  <th class="px-2 py-2 text-center">Hapus</th>
+                </tr>
+              </thead>
+              <tbody id="mus-rows-body" class="divide-y divide-slate-800"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- MUS Results Card -->
+        <div class="bg-[#161E2E] p-4 rounded-xl border border-[#C9A35F]/40 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-white">Hasil Evaluasi Upper Misstatement Bound</span>
+            <span id="mus-badge" class="px-2.5 py-0.5 rounded font-mono text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">DITERIMA</span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 font-mono text-xs">
+            <div class="bg-[#0B0F17] p-2.5 rounded border border-slate-800">
+              <div class="text-[10px] text-slate-400">INTERVAL (I)</div>
+              <div id="mus-out-int" class="font-bold text-white mt-0.5">$12.000</div>
+            </div>
+            <div class="bg-[#0B0F17] p-2.5 rounded border border-slate-800">
+              <div class="text-[10px] text-slate-400">PROJECTED</div>
+              <div id="mus-out-proj" class="font-bold text-sky-400 mt-0.5">$5.800</div>
+            </div>
+            <div class="bg-[#0B0F17] p-2.5 rounded border border-slate-800">
+              <div class="text-[10px] text-slate-400">BASIC PREC.</div>
+              <div id="mus-out-bp" class="font-bold text-white mt-0.5">$36.000</div>
+            </div>
+            <div class="bg-[#0B0F17] p-2.5 rounded border border-[#C9A35F]/40">
+              <div class="text-[10px] text-[#C9A35F]">UPPER BOUND</div>
+              <div id="mus-out-umb" class="font-bold text-[#E6C88A] mt-0.5">$44.296</div>
+            </div>
+          </div>
+          <p id="mus-summary-text" class="text-xs text-slate-300 leading-relaxed"></p>
+        </div>
+      </div>
+
+      <!-- DRAWER TAB 3: VARIABLES SAMPLING & NORMAL CURVE -->
+      <div id="drawer-sec-variables" class="hidden space-y-4">
+        <div class="bg-[#161E2E] p-4 rounded-xl border border-slate-700/70 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-white">Simulator Kasus Hart Lumber Co. &amp; Kurva Normal</span>
+            <span id="hl-badge" class="px-2.5 py-0.5 rounded font-mono text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">WAJAR (DITERIMA)</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div>
+              <label class="block font-mono text-[10px] text-slate-400 mb-1">Populasi Akun (N)</label>
+              <input type="number" id="hl-N" value="4000" oninput="updateVariablesSim()" class="w-full bg-[#0B0F17] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-white">
+            </div>
+            <div>
+              <label class="block font-mono text-[10px] text-slate-400 mb-1">Ukuran Sampel (n)</label>
+              <input type="number" id="hl-n" value="100" oninput="updateVariablesSim()" class="w-full bg-[#0B0F17] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-white">
+            </div>
+            <div>
+              <label class="block font-mono text-[10px] text-slate-400 mb-1">ARIA (Confidence)</label>
+              <select id="hl-z" onchange="updateVariablesSim()" class="w-full bg-[#0B0F17] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-white">
+                <option value="1.96">5% ARIA (Z = 1.96)</option>
+                <option value="1.28" selected>10% ARIA (Z = 1.28)</option>
+                <option value="0.84">20% ARIA (Z = 0.84)</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <div class="flex justify-between font-mono text-xs mb-1">
+              <span class="text-slate-400">Tolerable Misstatement ($\pm\text{TM}$):</span>
+              <span id="hl-tm-disp" class="text-[#E6C88A] font-bold">$25.000</span>
+            </div>
+            <input type="range" id="hl-tm" min="10000" max="45000" step="1000" value="25000" oninput="updateVariablesSim()" class="w-full">
+          </div>
+
+          <div class="grid grid-cols-3 gap-2.5 font-mono text-xs pt-1">
+            <div class="bg-[#0B0F17] p-2.5 rounded border border-slate-800">
+              <div class="text-[10px] text-slate-400">POINT ESTIMATE</div>
+              <div id="hl-pe" class="font-bold text-[#E6C88A] mt-0.5">$9.059</div>
+            </div>
+            <div class="bg-[#0B0F17] p-2.5 rounded border border-slate-800">
+              <div class="text-[10px] text-slate-400">PRECISION (CPI)</div>
+              <div id="hl-cpi" class="font-bold text-sky-400 mt-0.5">$10.854</div>
+            </div>
+            <div class="bg-[#0B0F17] p-2.5 rounded border border-slate-800">
+              <div class="text-[10px] text-slate-400">INTERVAL LIMIT</div>
+              <div id="hl-range" class="font-bold text-white mt-0.5">-$1.8k .. +$19.9k</div>
+            </div>
+          </div>
+
+          <!-- Normal Distribution Canvas -->
+          <div class="bg-[#0B0F17] border border-slate-800 rounded-lg p-2.5">
+            <canvas id="normal-curve-canvas" class="w-full h-52 block"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- DRAWER TAB 4: KUIS CPA EXAM -->
+      <div id="drawer-sec-quiz" class="hidden space-y-4">
+        <div class="flex items-center justify-between bg-[#161E2E] p-3.5 rounded-xl border border-slate-700/70">
+          <div>
+            <div class="text-xs font-bold text-white">Evaluasi Pemahaman CPA Exam (Bab 17)</div>
+            <div class="text-[11px] text-slate-400">Pilih jawaban terbaik untuk melihat pembahasan</div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="quiz-score-badge" class="font-mono text-xs font-bold px-2.5 py-1 rounded bg-[#C9A35F]/20 text-[#E6C88A]">0 / 5</span>
+            <button onclick="resetQuiz()" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] font-mono text-slate-300 cursor-pointer">Ulangi</button>
+          </div>
+        </div>
+        <div id="quiz-list-container" class="space-y-3"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ==================== JAVASCRIPT ENGINE (THREE.JS + AUDIT LOGIC) ==================== -->
+  <script>
+    // =========================================================================
+    // 1. DATA KOMPONEN AUDIT (11 NODUS ARSITEKTUR BAB 17)
+    // =========================================================================
+    const AUDIT_NODES = [
+      {
+        id: 'n0', phase: 1, pos: [-9.5, 0.85, -4.5], size: [3.2, 0.7, 1.5], color: 0x38bdf8,
+        badge: 'LANGKAH 1 & 2 • PERENCANAAN',
+        title: 'Tujuan Audit & Keberlakuan Sampling',
+        shortLabel: '1-2. Tujuan & Scope',
+        desc: 'Menentukan kewajaran saldo akun buku besar (Piutang Usaha / Persediaan). Auditor mengidentifikasi item material (>= TM) untuk diuji 100% secara terpisah dari populasi sampling.',
+        formula: '$$\\text{Key Items } (\\ge \\text{TM}) \\rightarrow \\text{Uji } 100\\% \\text{ Terpisah}$$',
+        outputs: ['Audit Program Objective Memorandum', 'Daftar Key Items (>= TM) Uji 100%', 'Penetapan batas populasi sampling']
+      },
+      {
+        id: 'n1', phase: 1, pos: [-9.5, 0.85, -1.5], size: [3.2, 0.7, 1.5], color: 0x38bdf8,
+        badge: 'LANGKAH 3, 4, 5 • DEFINISI POPULASI',
+        title: 'Salah Saji, Populasi & Stratifikasi',
+        shortLabel: '3-5. Populasi & Strata',
+        desc: 'Mendefinisikan salah saji moneter riil (memisahkan timing difference). Membagi populasi ke dalam strata homogen dan menetapkan unit sampling fisik (nomor akun) atau moneter ($1).',
+        formula: '$$\\text{Nonstatistik: Unit Fisik} \\quad | \\quad \\text{MUS: } \\$1 \\text{ Moneter}$$',
+        outputs: ['Rekonsiliasi Detail Tie-In Buku Besar', 'Tabel Pembagian Strata (Stratum 1, 2, 3)', 'Pedoman Klasifikasi Timing Difference']
+      },
+      {
+        id: 'n2', phase: 1, pos: [-9.5, 0.85, 1.5], size: [3.2, 0.7, 1.5], color: 0x38bdf8,
+        badge: 'LANGKAH 6, 7, 8 • PARAMETER RISIKO',
+        title: 'Tolerable Misstatement, ARIA & EPER',
+        shortLabel: '6-8. TM, ARIA & EPER',
+        desc: 'Menetapkan Tolerable Misstatement (TM), menilai Acceptable Risk of Incorrect Acceptance (ARIA - Risiko Beta), serta mengestimasi ekspektasi salah saji populasi (EPER).',
+        formula: '$$\\text{ARIA} = f(\\text{AAR}, \\text{IR}, \\text{CR}, \\text{AP Substantif})$$',
+        outputs: ['Matriks Risiko Deteksi Terencana', 'Justifikasi Penetapan TM Akun', 'Estimasi Salah Saji Historis (EPER)']
+      },
+      {
+        id: 'n3', phase: 1, pos: [-9.5, 1.0, 4.5], size: [3.4, 1.0, 1.7], color: 0xC9A35F,
+        badge: 'LANGKAH 9 • ALGORITMA UTAMA',
+        title: 'Kalkulasi Ukuran Sampel Awal (n)',
+        shortLabel: '9. Ukuran Sampel (n)',
+        desc: 'Menghitung jumlah item sampel yang wajib diperiksa untuk membatasi ARIA pada tingkat yang ditetapkan menggunakan rumus panduan AICPA, tabel Poisson MUS, atau standar deviasi klasik.',
+        formula: '$$n = \\frac{\\text{Populasi Tersampel} \\times \\text{Confidence Factor}}{\\text{Tolerable Misstatement (TM)}}$$',
+        outputs: ['Sample Size Calculation Workpaper', 'Alokasi Sampel Antar Strata', 'Dokumentasi Parameter Kuantitatif']
+      },
+      {
+        id: 'n4', phase: 2, pos: [0, 0.85, -3.5], size: [3.2, 0.7, 1.6], color: 0xa78bfa,
+        badge: 'LANGKAH 10 • SELEKSI SAMPEL',
+        title: 'Ekstraksi Sampel dari Populasi',
+        shortLabel: '10. Seleksi Sampel',
+        desc: 'Memilih item sampel secara probabilistik (PPS sistematik pada MUS, atau random number generator) maupun nonprobabilistik di bawah kendali penuh auditor.',
+        formula: '$$I = \\frac{\\text{Total Nilai Buku}}{n}, \\quad \\text{Random Start} \\in [1, I]$$',
+        outputs: ['Log Akun / Faktur Terpilih', 'Catatan Random Seed Software Audit', 'Kontrol Fisik Dokumen Sumber']
+      },
+      {
+        id: 'n5', phase: 2, pos: [0, 0.85, 0.0], size: [3.2, 0.7, 1.6], color: 0xa78bfa,
+        badge: 'LANGKAH 11 • PENGUJIAN LAPANGAN',
+        title: 'Pelaksanaan Prosedur Audit Substantif',
+        shortLabel: '11. Prosedur Audit',
+        desc: 'Mengirimkan surat konfirmasi positif piutang usaha. Bila tidak direspons, auditor menjalankan prosedur alternatif (memeriksa penerimaan kas setelah tanggal neraca dan dokumen pengiriman).',
+        formula: '$$\\text{Nilai Audit} = \\text{Subsequent Cash} + \\text{Shipping Docs}$$',
+        outputs: ['Rekapitulasi Balasan Konfirmasi AR', 'Kertas Kerja Prosedur Alternatif', 'Pengujian Pisah Batas (Cutoff)']
+      },
+      {
+        id: 'n6', phase: 2, pos: [0, 0.85, 3.5], size: [3.2, 0.7, 1.6], color: 0xa78bfa,
+        badge: 'KOMPILASI TEMUAN',
+        title: 'Rekonsiliasi & Pemisahan Selisih Sampel',
+        shortLabel: 'Kompilasi Selisih',
+        desc: 'Mengkompilasi seluruh selisih antara nilai tercatat dan nilai teraudit, serta memisahkan perbedaan waktu (kas/barang dalam perjalanan) dari kekeliruan klien sesungguhnya.',
+        formula: '$$e_j = \\text{Nilai Buku}_j - \\text{Nilai Teraudit}_j$$',
+        outputs: ['Schedule of Audit Differences', 'Rekonsiliasi Selisih dengan Klien', 'Klasifikasi Over vs Understatement']
+      },
+      {
+        id: 'n7', phase: 3, pos: [9.0, 0.85, -4.0], size: [3.2, 0.7, 1.5], color: 0x34d399,
+        badge: 'LANGKAH 12 • GENERALISASI STATISTIK',
+        title: 'Proyeksi Salah Saji & Sampling Risk',
+        shortLabel: '12. Proyeksi & Bound',
+        desc: 'Memproyeksikan salah saji sampel ke populasi (Point Estimate) dan menambahkan cadangan risiko sampling (Basic Precision + Incremental Allowance pada MUS, atau CPI pada Variables).',
+        formula: '$$\\text{Upper Bound} = \\text{Projected Misstatement} + \\text{Risk Allowance}$$',
+        outputs: ['Point Estimate Projection Schedule', 'Kalkulasi UMB / Confidence Interval', 'Agregasi Salah Saji Laporan Keuangan']
+      },
+      {
+        id: 'n8', phase: 3, pos: [9.0, 0.85, -1.0], size: [3.2, 0.7, 1.5], color: 0x34d399,
+        badge: 'LANGKAH 13 • ANALISIS KUALITATIF',
+        title: 'Sebab & Karakteristik Kesalahan',
+        shortLabel: '13. Analisis Kualitatif',
+        desc: 'Mengevaluasi akar penyebab salah saji: apakah human error klerikal, kelemahan sistemik pengendalian internal, atau indikasi kecurangan manajemen (fraud).',
+        formula: '$$\\text{Evaluasi Sifat:} \\quad \\text{Error Klerikal} \\neq \\text{Indikasi Fraud}$$',
+        outputs: ['Memo Skeptisisme Profesional (ISA 240)', 'Revisi Penilaian Control Risk (CR)', 'Komunikasi Defisiensi Kontrol']
+      },
+      {
+        id: 'n9', phase: 3, pos: [9.0, 1.05, 2.0], size: [2.4, 1.1, 2.4], color: 0xC9A35F, isDiamond: true,
+        badge: 'LANGKAH 14 • GERBANG KEPUTUSAN',
+        title: 'Keputusan Keberterimaan Populasi',
+        shortLabel: '14. Bound <= TM?',
+        desc: 'Membandingkan estimasi batas atas salah saji terhadap Tolerable Misstatement (TM). Jika Bound <= TM, populasi diterima; jika melebihi, populasi ditolak dan masuk jalur tindak lanjut.',
+        formula: '$$\\text{Kriteria Lolos:} \\quad \\text{Upper Bound} \\le \\text{Tolerable Misstatement (TM)}$$',
+        outputs: ['Kesimpulan Kewajaran Saldo Akun', 'Proposed Adjusting Journal Entries', 'Eskalasi Perluasan Sampel jika Ditolak']
+      },
+      {
+        id: 'n10', phase: 3, pos: [9.0, 1.0, 5.2], size: [2.8, 0.9, 1.5], color: 0x10b981,
+        badge: 'STATUS AKHIR • POPULASI LOLOS',
+        title: 'Saldo Akun Dinyatakan Wajar (Fairly Stated)',
+        shortLabel: 'LOLOS: Saldo Wajar',
+        desc: 'Bukti audit yang cukup dan tepat telah diperoleh untuk menyimpulkan bahwa saldo akun tidak mengandung salah saji material pada tingkat ARIA yang ditetapkan.',
+        formula: '$$\\text{Risiko Salah Saji Material Ditekan ke Batas Rendah}$$',
+        outputs: ['Sign-Off Kertas Kerja Final Siklus', 'Dasar Opini Wajar Tanpa Pengecualian']
+      }
+    ];
+
+    // =========================================================================
+    // 2. THREE.JS 3D ENGINE SETUP
+    // =========================================================================
+    let scene, camera, renderer, controls, raycaster, mouse;
+    let pipelineGroup, strataGroup;
+    let nodeMeshes = [];
+    let labelElements = [];
+    let curveAccept, curveReject;
+    let dataOrb, rejectOrb;
+    let strataSweeperMesh, strataBars = [];
+    let current3DMode = 'pipeline';
+    let camTargetPos = new THREE.Vector3(0, 14, 19);
+    let camLookAtTarget = new THREE.Vector3(0, 0.5, 0);
+    let isAnimatingCamera = false;
+
+    // Simulation state
+    let simState = {
+      active: false,
+      mode: 'accept', // 'accept' or 'reject'
+      progress: 0,
+      speed: 0.0022,
+      lastStepIdx: -1
+    };
+
+    function initThreeJS() {
+      const container = document.getElementById('canvas-3d-wrapper');
+      const canvas = document.getElementById('three-canvas');
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0B0F17);
+      scene.fog = new THREE.FogExp2(0x0B0F17, 0.022);
+
+      camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 200);
+      camera.position.copy(camTargetPos);
+
+      renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.maxPolarAngle = Math.PI / 2 - 0.05;
+      controls.minDistance = 6;
+      controls.maxDistance = 42;
+      controls.target.copy(camLookAtTarget);
+
+      // Lighting Setup
+      const ambientLight = new THREE.AmbientLight(0xdbeafe, 0.65);
+      scene.add(ambientLight);
+
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+      dirLight.position.set(12, 22, 15);
+      dirLight.castShadow = true;
+      scene.add(dirLight);
+
+      const goldPointLight = new THREE.PointLight(0xC9A35F, 1.4, 35);
+      goldPointLight.position.set(0, 8, 0);
+      scene.add(goldPointLight);
+
+      // Subtle Architectural Grid Floor
+      const gridHelper = new THREE.GridHelper(60, 60, 0x1E293B, 0x111827);
+      gridHelper.position.y = -0.05;
+      scene.add(gridHelper);
+
+      // Raycaster
+      raycaster = new THREE.Raycaster();
+      mouse = new THREE.Vector2();
+
+      // Build Both 3D Scenes
+      buildPipeline3DScene();
+      buildStrata3DScene();
+      strataGroup.visible = false;
+
+      // Events
+      window.addEventListener('resize', onWindowResize);
+      canvas.addEventListener('pointerdown', onCanvasClick);
+
+      // Start Render Loop
+      animate3D();
+    }
+
+    function buildPipeline3DScene() {
+      pipelineGroup = new THREE.Group();
+      scene.add(pipelineGroup);
+
+      // 3 Phase Stage Platforms
+      const platforms = [
+        { x: -9.5, z: 0.0, w: 5.4, d: 12.2, color: 0x0ea5e9 },
+        { x: 0.0,  z: 0.0, w: 5.2, d: 10.2, color: 0x8b5cf6 },
+        { x: 9.0,  z: 0.5, w: 5.4, d: 12.5, color: 0x10b981 }
+      ];
+
+      platforms.forEach(p => {
+        const geo = new THREE.BoxGeometry(p.w, 0.22, p.d);
+        const mat = new THREE.MeshStandardMaterial({
+          color: 0x121824,
+          metalness: 0.6,
+          roughness: 0.35
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(p.x, 0.11, p.z);
+        mesh.receiveShadow = true;
+        pipelineGroup.add(mesh);
+
+        // Glowing Neon Trim Border
+        const edges = new THREE.EdgesGeometry(geo);
+        const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: p.color, transparent: true, opacity: 0.65 }));
+        line.position.copy(mesh.position);
+        pipelineGroup.add(line);
+      });
+
+      // Build 11 Interactive 3D Nodes & Projected HTML Labels
+      const overlay = document.getElementById('labels-overlay');
+      overlay.innerHTML = '';
+      nodeMeshes = [];
+      labelElements = [];
+
+      AUDIT_NODES.forEach((node, idx) => {
+        const geo = new THREE.BoxGeometry(node.size[0], node.size[1], node.size[2]);
+        const mat = new THREE.MeshStandardMaterial({
+          color: 0x192231,
+          emissive: node.color,
+          emissiveIntensity: 0.18,
+          metalness: 0.5,
+          roughness: 0.25
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(node.pos[0], node.pos[1], node.pos[2]);
+        if (node.isDiamond) mesh.rotation.y = Math.PI / 4;
+        mesh.castShadow = true;
+        mesh.userData = { nodeIndex: idx, baseY: node.pos[1], baseEmissive: 0.18 };
+
+        // Crisp Edge Wireframe
+        const edgeGeo = new THREE.EdgesGeometry(geo);
+        const edgeMat = new THREE.LineBasicMaterial({ color: node.color, transparent: true, opacity: 0.9 });
+        const wire = new THREE.LineSegments(edgeGeo, edgeMat);
+        mesh.add(wire);
+
+        pipelineGroup.add(mesh);
+        nodeMeshes.push(mesh);
+
+        // Projected HTML Label
+        const lbl = document.createElement('div');
+        lbl.className = 'node-label-3d px-2.5 py-1 rounded-md bg-[#0B0F17]/90 border border-slate-700/80 text-[11px] font-mono text-white shadow-lg flex items-center gap-1.5';
+        lbl.innerHTML = `<span class="w-2 h-2 rounded-full" style="background:#${node.color.toString(16).padStart(6,'0')}"></span><span>${node.shortLabel}</span>`;
+        lbl.onclick = (e) => {
+          e.stopPropagation();
+          selectNode3D(idx);
+        };
+        overlay.appendChild(lbl);
+        labelElements.push({ el: lbl, mesh: mesh });
+      });
+
+      // Build 3D Smooth Pipe Curves (CatmullRomCurve3)
+      const acceptPoints = [
+        new THREE.Vector3(-9.5, 0.85, -4.5),
+        new THREE.Vector3(-9.5, 0.85, -1.5),
+        new THREE.Vector3(-9.5, 0.85, 1.5),
+        new THREE.Vector3(-9.5, 1.0, 4.5),
+        new THREE.Vector3(-4.8, 1.2, 4.5),
+        new THREE.Vector3(-4.8, 1.2, -3.5),
+        new THREE.Vector3(0.0, 0.85, -3.5),
+        new THREE.Vector3(0.0, 0.85, 0.0),
+        new THREE.Vector3(0.0, 0.85, 3.5),
+        new THREE.Vector3(4.5, 1.2, 3.5),
+        new THREE.Vector3(4.5, 1.2, -4.0),
+        new THREE.Vector3(9.0, 0.85, -4.0),
+        new THREE.Vector3(9.0, 0.85, -1.0),
+        new THREE.Vector3(9.0, 1.05, 2.0),
+        new THREE.Vector3(9.0, 1.0, 5.2)
+      ];
+      curveAccept = new THREE.CatmullRomCurve3(acceptPoints, false, 'catmullrom', 0.12);
+      const tubeGeo = new THREE.TubeGeometry(curveAccept, 160, 0.06, 8, false);
+      const tubeMat = new THREE.MeshBasicMaterial({ color: 0xC9A35F, transparent: true, opacity: 0.45 });
+      pipelineGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
+
+      // Reject Feedback Loop Pipe (From Decision Gate back to Sample Size Node 9)
+      const rejectPoints = [
+        new THREE.Vector3(9.0, 1.05, 2.0),
+        new THREE.Vector3(9.0, 1.4, 7.2),
+        new THREE.Vector3(0.0, 1.6, 7.2),
+        new THREE.Vector3(-9.5, 1.4, 7.2),
+        new THREE.Vector3(-9.5, 1.0, 4.5)
+      ];
+      curveReject = new THREE.CatmullRomCurve3(rejectPoints, false, 'catmullrom', 0.15);
+      const rejTubeGeo = new THREE.TubeGeometry(curveReject, 100, 0.055, 8, false);
+      const rejTubeMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.45 });
+      pipelineGroup.add(new THREE.Mesh(rejTubeGeo, rejTubeMat));
+
+      // Glowing Data Orbs
+      const orbGeo = new THREE.SphereGeometry(0.28, 16, 16);
+      const orbMat = new THREE.MeshBasicMaterial({ color: 0xE6C88A });
+      dataOrb = new THREE.Mesh(orbGeo, orbMat);
+      const orbLight = new THREE.PointLight(0xE6C88A, 2.0, 6);
+      dataOrb.add(orbLight);
+      pipelineGroup.add(dataOrb);
+
+      const rejOrbMat = new THREE.MeshBasicMaterial({ color: 0xfb7185 });
+      rejectOrb = new THREE.Mesh(orbGeo, rejOrbMat);
+      rejectOrb.visible = false;
+      pipelineGroup.add(rejectOrb);
+    }
+
+    // =========================================================================
+    // 3. STRATIFIED POPULATION & MUS INTERVAL SWEEPER 3D SCENE
+    // =========================================================================
+    function buildStrata3DScene() {
+      strataGroup = new THREE.Group();
+      scene.add(strataGroup);
+
+      // Stage Base
+      const baseGeo = new THREE.BoxGeometry(18, 0.25, 12);
+      const baseMat = new THREE.MeshStandardMaterial({ color: 0x121824, metalness: 0.5, roughness: 0.4 });
+      const base = new THREE.Mesh(baseGeo, baseMat);
+      base.position.y = 0.125;
+      strataGroup.add(base);
+
+      // Generate 24 Sample Account Bars across 3 Strata (4 rows x 6 cols)
+      strataBars = [];
+      let idx = 0;
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 6; c++) {
+          // Row 0 = Stratum 1 (High value), Row 1 = Stratum 2 (Med), Row 2-3 = Stratum 3 (Small)
+          let stratum = 3, color = 0xa78bfa, dollarVal = 4000;
+          if (r === 0) {
+            stratum = 1;
+            color = 0xC9A35F;
+            dollarVal = 22000 + (c * 2500);
+          } else if (r === 1) {
+            stratum = 2;
+            color = 0x38bdf8;
+            dollarVal = 11000 + (c * 1500);
+          } else {
+            stratum = 3;
+            color = 0xa78bfa;
+            dollarVal = 3000 + ((r + c) * 900);
+          }
+
+          const height = Math.max(0.6, (dollarVal / 36000) * 6.5);
+          const geo = new THREE.BoxGeometry(1.4, height, 1.4);
+          const mat = new THREE.MeshStandardMaterial({
+            color: color,
+            emissive: color,
+            emissiveIntensity: 0.2,
+            metalness: 0.3,
+            roughness: 0.3
+          });
+          const bar = new THREE.Mesh(geo, mat);
+          bar.position.set(-6.2 + c * 2.5, height / 2 + 0.25, -3.6 + r * 2.4);
+          bar.userData = { stratum, dollarVal, height, baseColor: color };
+
+          const edge = new THREE.LineSegments(
+            new THREE.EdgesGeometry(geo),
+            new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 })
+          );
+          bar.add(edge);
+
+          strataGroup.add(bar);
+          strataBars.push(bar);
+          idx++;
+        }
+      }
+
+      // Horizontal Golden Sweeper Plane (Height maps to MUS Sampling Interval I)
+      const sweepGeo = new THREE.BoxGeometry(17.5, 0.06, 11.5);
+      const sweepMat = new THREE.MeshBasicMaterial({ color: 0xC9A35F, transparent: true, opacity: 0.35 });
+      strataSweeperMesh = new THREE.Mesh(sweepGeo, sweepMat);
+      const sweepEdge = new THREE.LineSegments(
+        new THREE.EdgesGeometry(sweepGeo),
+        new THREE.LineBasicMaterial({ color: 0xE6C88A })
+      );
+      strataSweeperMesh.add(sweepEdge);
+      strataGroup.add(strataSweeperMesh);
+
+      updateStrata3D(15000);
+    }
+
+    function updateStrata3D(intervalVal) {
+      const interval = parseFloat(intervalVal) || 15000;
+      document.getElementById('strata-int-val').textContent = '$' + interval.toLocaleString('id-ID');
+
+      // Position horizontal gold plane proportionally to interval
+      const thresholdY = Math.max(0.5, (interval / 36000) * 6.5) + 0.25;
+      if (strataSweeperMesh) {
+        strataSweeperMesh.position.y = thresholdY;
+      }
+
+      // Highlight bars piercing above the MUS interval plane (100% selected)
+      strataBars.forEach(bar => {
+        const guaranteed = bar.userData.dollarVal >= interval;
+        bar.material.emissiveIntensity = guaranteed ? 0.65 : 0.15;
+        bar.scale.set(guaranteed ? 1.06 : 0.95, 1, guaranteed ? 1.06 : 0.95);
+      });
+    }
+
+    function set3DSceneMode(mode) {
+      current3DMode = mode;
+      const isPipe = mode === 'pipeline';
+
+      pipelineGroup.visible = isPipe;
+      strataGroup.visible = !isPipe;
+      document.getElementById('labels-overlay').style.display = isPipe ? 'block' : 'none';
+      document.getElementById('pipeline-controls-hud').classList.toggle('hidden', !isPipe);
+      document.getElementById('strata-controls-hud').classList.toggle('hidden', isPipe);
+
+      const btnPipe = document.getElementById('mode-btn-pipeline');
+      const btnStrata = document.getElementById('mode-btn-strata');
+
+      if (isPipe) {
+        btnPipe.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#C9A35F] text-[#0B0F17] flex items-center gap-1.5 transition cursor-pointer';
+        btnStrata.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white flex items-center gap-1.5 transition cursor-pointer';
+        setCameraPreset('overview');
+      } else {
+        stop3DSimulation();
+        btnStrata.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#C9A35F] text-[#0B0F17] flex items-center gap-1.5 transition cursor-pointer';
+        btnPipe.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white flex items-center gap-1.5 transition cursor-pointer';
+        camTargetPos.set(0, 12, 17);
+        camLookAtTarget.set(0, 2.2, 0);
+        isAnimatingCamera = true;
+      }
+    }
+
+    // =========================================================================
+    // 4. INTERACTION, CAMERA PRESETS & 3D FLOW SIMULATION
+    // =========================================================================
+    function selectNode3D(idx) {
+      const node = AUDIT_NODES[idx];
+      if (!node) return;
+
+      // Reset & highlight selected 3D mesh
+      nodeMeshes.forEach((m, i) => {
+        m.material.emissiveIntensity = (i === idx) ? 0.75 : 0.18;
+        m.scale.setScalar(i === idx ? 1.08 : 1.0);
+      });
+
+      // Highlight Projected Label
+      labelElements.forEach((item, i) => {
+        if (i === idx) {
+          item.el.classList.add('border-[#C9A35F]', 'bg-[#192231]', 'text-[#E6C88A]');
+        } else {
+          item.el.classList.remove('border-[#C9A35F]', 'bg-[#192231]', 'text-[#E6C88A]');
+        }
+      });
+
+      // Update Bottom Inspector HUD
+      document.getElementById('hud-node-badge').textContent = node.badge;
+      document.getElementById('hud-node-title').textContent = node.title;
+      document.getElementById('hud-node-desc').textContent = node.desc;
+      document.getElementById('hud-node-formula').innerHTML = node.formula;
+      document.getElementById('hud-node-outputs').innerHTML = node.outputs.map(o => `<li>${o}</li>`).join('');
+      renderMath();
+    }
+
+    function onCanvasClick(event) {
+      if (current3DMode !== 'pipeline') return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(mouse, camera);
+      const intersects = raycaster.intersectObjects(nodeMeshes, false);
+      if (intersects.length > 0) {
+        const idx = intersects[0].object.userData.nodeIndex;
+        selectNode3D(idx);
+      }
+    }
+
+    function setCameraPreset(preset) {
+      isAnimatingCamera = true;
+      if (preset === 'overview') {
+        camTargetPos.set(0, 14, 19);
+        camLookAtTarget.set(0, 0.5, 0);
+      } else if (preset === 'phase1') {
+        camTargetPos.set(-9.5, 9, 11);
+        camLookAtTarget.set(-9.5, 0.8, 0);
+      } else if (preset === 'phase2') {
+        camTargetPos.set(0, 9, 11);
+        camLookAtTarget.set(0, 0.8, 0);
+      } else if (preset === 'phase3') {
+        camTargetPos.set(9.0, 9, 11.5);
+        camLookAtTarget.set(9.0, 0.8, 0.5);
+      } else if (preset === 'top') {
+        camTargetPos.set(0, 24, 2);
+        camLookAtTarget.set(0, 0, 0);
+      }
+    }
+
+    function start3DSimulation(mode) {
+      if (current3DMode !== 'pipeline') set3DSceneMode('pipeline');
+      simState.active = true;
+      simState.mode = mode;
+      simState.progress = 0;
+      simState.lastStepIdx = -1;
+
+      dataOrb.visible = true;
+      rejectOrb.visible = false;
+
+      document.getElementById('btn-sim-stop').classList.remove('hidden');
+      document.getElementById('sim-live-ticker').classList.remove('hidden');
+      setCameraPreset('overview');
+    }
+
+    function stop3DSimulation() {
+      simState.active = false;
+      rejectOrb.visible = false;
+      document.getElementById('btn-sim-stop').classList.add('hidden');
+      document.getElementById('sim-live-ticker').classList.add('hidden');
+    }
+
+    function animate3D() {
+      requestAnimationFrame(animate3D);
+      const time = performance.now() * 0.001;
+
+      // Smooth Camera Preset Transition
+      if (isAnimatingCamera) {
+        camera.position.lerp(camTargetPos, 0.06);
+        controls.target.lerp(camLookAtTarget, 0.06);
+        if (camera.position.distanceTo(camTargetPos) < 0.08) {
+          isAnimatingCamera = false;
+        }
+      }
+
+      // Gentle Floating Motion on 3D Nodes
+      if (current3DMode === 'pipeline') {
+        nodeMeshes.forEach((m, idx) => {
+          m.position.y = m.userData.baseY + Math.sin(time * 2 + idx * 0.6) * 0.05;
+        });
+
+        // Data Orb Traversal
+        if (simState.active) {
+          simState.progress += simState.speed;
+
+          if (simState.mode === 'accept') {
+            if (simState.progress > 1) simState.progress = 0;
+            const pt = curveAccept.getPointAt(simState.progress);
+            dataOrb.position.copy(pt);
+            dataOrb.position.y += 0.35;
+
+            const stepIdx = Math.min(10, Math.floor(simState.progress * 11));
+            if (stepIdx !== simState.lastStepIdx) {
+              simState.lastStepIdx = stepIdx;
+              selectNode3D(stepIdx);
+              document.getElementById('sim-ticker-step').textContent = `${stepIdx + 1}/11`;
+              document.getElementById('sim-ticker-text').textContent = `${AUDIT_NODES[stepIdx].title} — ${
+                stepIdx === 10 ? 'LOLOS: Bound <= TM! Saldo Akun Wajar.' : 'Memproses parameter audit...'
+              }`;
+            }
+          } else {
+            // Reject Mode: Go up to Node 9 (approx 0.88 on accept curve), then loop back via curveReject
+            if (simState.progress <= 0.88) {
+              dataOrb.visible = true;
+              rejectOrb.visible = false;
+              const pt = curveAccept.getPointAt(simState.progress);
+              dataOrb.position.copy(pt);
+              dataOrb.position.y += 0.35;
+
+              const stepIdx = Math.min(9, Math.floor((simState.progress / 0.88) * 10));
+              if (stepIdx !== simState.lastStepIdx) {
+                simState.lastStepIdx = stepIdx;
+                selectNode3D(stepIdx);
+                document.getElementById('sim-ticker-step').textContent = `${stepIdx + 1}/10`;
+                document.getElementById('sim-ticker-text').textContent = AUDIT_NODES[stepIdx].title;
+              }
+            } else {
+              // Feedback loop branch
+              dataOrb.visible = false;
+              rejectOrb.visible = true;
+              const rejT = Math.min(1, (simState.progress - 0.88) / 0.45);
+              const pt = curveReject.getPointAt(rejT);
+              rejectOrb.position.copy(pt);
+              rejectOrb.position.y += 0.35;
+
+              document.getElementById('sim-ticker-step').textContent = 'TOLAK!';
+              document.getElementById('sim-ticker-text').textContent = 'Bound > TM! Jalur penolakan aktif: kembali ke Langkah 9 untuk perluasan sampel atau jurnal koreksi.';
+
+              if (simState.progress >= 1.33) {
+                simState.progress = 0.25; // Restart from Sample Size recalculation
+                simState.lastStepIdx = -1;
+              }
+            }
+          }
+        } else {
+          // Idle ambient pulse along accept curve
+          const idleT = (time * 0.08) % 1;
+          const pt = curveAccept.getPointAt(idleT);
+          dataOrb.position.copy(pt);
+          dataOrb.position.y += 0.35;
+        }
+
+        // Update Projected 2D HTML Labels
+        updateProjectedLabels();
+      } else {
+        // Gentle rotation on Strata 3D stage
+        strataGroup.rotation.y = Math.sin(time * 0.3) * 0.15;
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    function updateProjectedLabels() {
+      const container = document.getElementById('canvas-3d-wrapper');
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      const tempV = new THREE.Vector3();
+
+      labelElements.forEach(item => {
+        item.mesh.getWorldPosition(tempV);
+        tempV.y += 0.65;
+        tempV.project(camera);
+
+        if (tempV.z > 1) {
+          item.el.style.display = 'none';
+        } else {
+          item.el.style.display = 'flex';
+          const x = (tempV.x * 0.5 + 0.5) * w;
+          const y = (-(tempV.y * 0.5) + 0.5) * h;
+          item.el.style.left = `${x}px`;
+          item.el.style.top = `${y}px`;
+        }
+      });
+    }
+
+    function onWindowResize() {
+      const container = document.getElementById('canvas-3d-wrapper');
+      camera.aspect = container.clientWidth / container.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(container.clientWidth, container.clientHeight);
+      if (!document.getElementById('drawer-sec-variables').classList.contains('hidden')) {
+        drawNormalCurve();
+      }
+    }
+
+    // =========================================================================
+    // 5. SLIDE-OVER DRAWER CONTROLLER
+    // =========================================================================
+    const DRAWER_TITLES = {
+      fourteen: 'Alur 14 Langkah Sampling Nonstatistik (Bab 17)',
+      mus: 'Kalkulator Monetary Unit Sampling (MUS / PPS)',
+      variables: 'Classical Variables Sampling & Kurva Distribusi Normal',
+      quiz: 'Bank Soal & Simulasi Ujian CPA (Bab 17)'
+    };
+
+    function openDrawer(secId) {
+      const drawer = document.getElementById('module-drawer');
+      document.getElementById('drawer-title').textContent = DRAWER_TITLES[secId] || 'Modul Audit';
+
+      ['fourteen', 'mus', 'variables', 'quiz'].forEach(s => {
+        document.getElementById(`drawer-sec-${s}`).classList.toggle('hidden', s !== secId);
+      });
+
+      drawer.classList.remove('translate-x-full');
+      if (secId === 'variables') {
+        setTimeout(drawNormalCurve, 80);
+      }
+      renderMath();
+    }
+
+    function closeDrawer() {
+      document.getElementById('module-drawer').classList.add('translate-x-full');
+    }
+
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeDrawer();
+    });
+
+    // =========================================================================
+    // 6. 14 STEPS CHECKLIST LOGIC
+    // =========================================================================
+    const FOURTEEN_STEPS = [
+      { phase: 'FASE I: PERENCANAAN SAMPEL', num: 1, title: 'Nyatakan Tujuan Pengujian Audit', desc: 'Menilai kewajaran saldo akun (misal Piutang Dagang) bebas dari salah saji material.' },
+      { phase: 'FASE I: PERENCANAAN SAMPEL', num: 2, title: 'Putuskan Keberlakuan Audit Sampling', desc: 'Pisahkan akun bersaldo besar (>= TM) untuk diuji 100%; sisanya disampling.' },
+      { phase: 'FASE I: PERENCANAAN SAMPEL', num: 3, title: 'Definisikan Kondisi Salah Saji', desc: 'Selisih moneter riil; bedakan kekeliruan klien vs perbedaan waktu (timing difference).' },
+      { phase: 'FASE I: PERENCANAAN SAMPEL', num: 4, title: 'Definisikan Populasi & Stratifikasi', desc: 'Bagi populasi ke dalam sub-populasi homogen (Stratum 1, 2, 3) untuk menekan varians.' },
+      { phase: 'FASE I: PERENCANAAN SAMPEL', num: 5, title: 'Definisikan Unit Sampling', desc: 'Unit fisik berupa nomor akun pelanggan atau faktur penjualan individual.' },
+      { phase: 'FASE I: PERENCANAAN SAMPEL', num: 6, title: 'Tetapkan Tolerable Misstatement (TM)', desc: 'Alokasikan materialitas pelaksanaan ke saldo akun terkait.' },
+      { phase: 'FASE I: PERENCANAAN SAMPEL', num: 7, title: 'Tetapkan ARIA (Beta Risk)', desc: 'Tentukan risiko salah terima berdasarkan Inherent Risk, Control Risk, dan AP.' },
+      { phase: 'FASE I: PERENCANAAN SAMPEL', num: 8, title: 'Estimasi Salah Saji Populasi (EPER)', desc: 'Perkirakan ekspektasi salah saji berdasarkan audit tahun sebelumnya.' },
+      { phase: 'FASE I: PERENCANAAN SAMPEL', num: 9, title: 'Hitung Ukuran Sampel Awal (n)', desc: 'Gunakan rumus panduan AICPA setelah mengeluarkan item uji 100%.' },
+      { phase: 'FASE II: SELEKSI & PENGUJIAN', num: 10, title: 'Pilih Sampel dari Populasi', desc: 'Tarik sampel terstratifikasi di bawah kendali penuh auditor.' },
+      { phase: 'FASE II: SELEKSI & PENGUJIAN', num: 11, title: 'Laksanakan Prosedur Audit', desc: 'Kirim konfirmasi positif & lakukan prosedur alternatif (kas setelah neraca).' },
+      { phase: 'FASE III: EVALUASI HASIL', num: 12, title: 'Generalisasi Sampel ke Populasi', desc: 'Hitung Point Estimate per stratum dan tambahkan cadangan risiko sampling.' },
+      { phase: 'FASE III: EVALUASI HASIL', num: 13, title: 'Analisis Karakteristik Salah Saji', desc: 'Evaluasi akar masalah: human error, kelemahan kontrol, atau indikasi fraud.' },
+      { phase: 'FASE III: EVALUASI HASIL', num: 14, title: 'Putuskan Keberterimaan Populasi', desc: 'Bandingkan Total Estimasi + Allowance terhadap TM; ambil tindakan jika ditolak.' }
+    ];
+
+    let checkedSet = new Set();
+
+    function renderFourteenList() {
+      const container = document.getElementById('fourteen-list-container');
+      container.innerHTML = FOURTEEN_STEPS.map(s => {
+        const done = checkedSet.has(s.num);
+        return `
+          <label class="flex items-start gap-3 p-3 rounded-xl bg-[#161E2E] border border-slate-700/70 hover:border-[#C9A35F]/50 cursor-pointer transition">
+            <input type="checkbox" ${done ? 'checked' : ''} onchange="toggleStep(${s.num})" class="mt-0.5 accent-[#C9A35F] w-4 h-4 rounded cursor-pointer">
+            <div class="text-xs space-y-0.5">
+              <div class="text-[10px] font-mono text-[#C9A35F]">${s.phase}</div>
+              <div class="font-semibold ${done ? 'line-through text-slate-500' : 'text-white'}">${s.num}. ${s.title}</div>
+              <p class="text-[11px] text-slate-400">${s.desc}</p>
+            </div>
+          </label>
+        `;
+      }).join('');
+
+      document.getElementById('drw-progress-text').textContent = `${checkedSet.size} / 14`;
+      document.getElementById('hud-check-badge').textContent = `${checkedSet.size}/14`;
+    }
+
+    function toggleStep(num) {
+      if (checkedSet.has(num)) checkedSet.delete(num);
+      else checkedSet.add(num);
+      renderFourteenList();
+    }
+
+    function resetChecklist() {
+      checkedSet.clear();
+      renderFourteenList();
+    }
+
+    // =========================================================================
+    // 7. MUS CALCULATOR ENGINE
+    // =========================================================================
+    const POISSON_FACTORS = {
+      5: [3.00, 4.75, 6.30, 7.76, 9.16, 10.52, 11.85],
+      10: [2.31, 3.89, 5.33, 6.69, 8.00, 9.28, 10.54]
+    };
+
+    let musRows = [
+      { book: 2000, audit: 1800 },
+      { book: 1000, audit: 700 },
+      { book: 15000, audit: 14000 }
+    ];
+
+    function resetMUSDefault() {
+      document.getElementById('mus-pop').value = 1200000;
+      document.getElementById('mus-n').value = 100;
+      document.getElementById('mus-tm').value = 50000;
+      document.getElementById('mus-aria').value = '5';
+      musRows = [
+        { book: 2000, audit: 1800 },
+        { book: 1000, audit: 700 },
+        { book: 15000, audit: 14000 }
+      ];
+      recalcMUS();
+    }
+
+    function addMUSRow() {
+      musRows.push({ book: 4000, audit: 3600 });
+      recalcMUS();
+    }
+
+    function removeMUSRow(idx) {
+      musRows.splice(idx, 1);
+      recalcMUS();
+    }
+
+    function updateMUSRow(idx, field, val) {
+      musRows[idx][field] = parseFloat(val) || 0;
+      recalcMUS();
+    }
+
+    function recalcMUS() {
+      const pop = parseFloat(document.getElementById('mus-pop').value) || 1200000;
+      const n = Math.max(1, parseFloat(document.getElementById('mus-n').value) || 100);
+      const tm = parseFloat(document.getElementById('mus-tm').value) || 50000;
+      const aria = document.getElementById('mus-aria').value;
+      const factors = POISSON_FACTORS[aria] || POISSON_FACTORS[5];
+
+      const interval = pop / n;
+      let totalProj = 0;
+      let subTaintings = [];
+
+      const tbody = document.getElementById('mus-rows-body');
+      tbody.innerHTML = musRows.map((r, i) => {
+        const diff = Math.max(0, r.book - r.audit);
+        const isLarge = r.book >= interval;
+        const taint = (!isLarge && r.book > 0) ? (diff / r.book) : 0;
+        const proj = isLarge ? diff : (taint * interval);
+        totalProj += proj;
+        if (!isLarge && taint > 0) subTaintings.push({ taint, proj });
+
+        return `
+          <tr>
+            <td class="px-3 py-2 font-mono text-slate-400">${i + 1}</td>
+            <td class="px-3 py-2"><input type="number" value="${r.book}" onchange="updateMUSRow(${i},'book',this.value)" class="w-24 bg-[#0B0F17] border border-slate-700 rounded px-2 py-1 font-mono text-white"></td>
+            <td class="px-3 py-2"><input type="number" value="${r.audit}" onchange="updateMUSRow(${i},'audit',this.value)" class="w-24 bg-[#0B0F17] border border-slate-700 rounded px-2 py-1 font-mono text-white"></td>
+            <td class="px-3 py-2 font-mono text-[#E6C88A]">${isLarge ? '100% (>=I)' : (taint * 100).toFixed(1) + '%'}</td>
+            <td class="px-3 py-2 font-mono text-white font-semibold">$${Math.round(proj).toLocaleString('id-ID')}</td>
+            <td class="px-2 py-2 text-center">
+              <button onclick="removeMUSRow(${i})" class="text-rose-400 hover:text-rose-300 cursor-pointer"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      const bp = factors[0] * interval;
+      subTaintings.sort((a, b) => b.taint - a.taint);
+      let incAllowance = 0;
+      subTaintings.forEach((item, rank) => {
+        const fCurr = factors[Math.min(rank + 1, factors.length - 1)];
+        const fPrev = factors[Math.min(rank, factors.length - 1)];
+        const inc = ((fCurr - fPrev) * item.proj) - item.proj;
+        if (inc > 0) incAllowance += inc;
+      });
+
+      const umb = totalProj + bp + incAllowance;
+      const accepted = umb <= tm;
+
+      document.getElementById('mus-out-int').textContent = '$' + Math.round(interval).toLocaleString('id-ID');
+      document.getElementById('mus-out-proj').textContent = '$' + Math.round(totalProj).toLocaleString('id-ID');
+      document.getElementById('mus-out-bp').textContent = '$' + Math.round(bp).toLocaleString('id-ID');
+      document.getElementById('mus-out-umb').textContent = '$' + Math.round(umb).toLocaleString('id-ID');
+
+      const badge = document.getElementById('mus-badge');
+      const sumText = document.getElementById('mus-summary-text');
+      if (accepted) {
+        badge.className = 'px-2.5 py-0.5 rounded font-mono text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+        badge.textContent = 'DITERIMA (BOUND <= TM)';
+        sumText.textContent = `Upper Misstatement Bound ($${Math.round(umb).toLocaleString('id-ID')}) tidak melebihi Tolerable Misstatement ($${Math.round(tm).toLocaleString('id-ID')}). Saldo diterima sebagai wajar.`;
+      } else {
+        badge.className = 'px-2.5 py-0.5 rounded font-mono text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40';
+        badge.textContent = 'DITOLAK (BOUND > TM)';
+        sumText.textContent = `Upper Misstatement Bound ($${Math.round(umb).toLocaleString('id-ID')}) melampaui TM ($${Math.round(tm).toLocaleString('id-ID')}). Populasi ditolak; perlu investigasi, koreksi klien, atau perluasan sampel.`;
+      }
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 8. CLASSICAL VARIABLES & NORMAL CURVE
+    // =========================================================================
+    function updateVariablesSim() {
+      const N = parseFloat(document.getElementById('hl-N').value) || 4000;
+      const n = Math.max(2, parseFloat(document.getElementById('hl-n').value) || 100);
+      const z = parseFloat(document.getElementById('hl-z').value) || 1.28;
+      const tm = parseFloat(document.getElementById('hl-tm').value) || 25000;
+
+      document.getElementById('hl-tm-disp').textContent = '$' + tm.toLocaleString('id-ID');
+
+      const eBar = 226.48 / n;
+      const pe = N * eBar;
+      const sd = 21.20;
+      const cpi = N * z * (sd / Math.sqrt(n));
+      const low = pe - cpi;
+      const high = pe + cpi;
+
+      document.getElementById('hl-pe').textContent = '$' + Math.round(pe).toLocaleString('id-ID');
+      document.getElementById('hl-cpi').textContent = '$' + Math.round(cpi).toLocaleString('id-ID');
+      document.getElementById('hl-range').textContent = `${low < 0 ? '-$' : '+$'}${Math.abs(Math.round(low/1000))}k .. +$${Math.round(high/1000)}k`;
+
+      const ok = high <= tm && Math.abs(low) <= tm;
+      const badge = document.getElementById('hl-badge');
+      if (ok) {
+        badge.className = 'px-2.5 py-0.5 rounded font-mono text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+        badge.textContent = 'WAJAR (DITERIMA)';
+      } else {
+        badge.className = 'px-2.5 py-0.5 rounded font-mono text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40';
+        badge.textContent = 'MELEBIHI TM (TOLAK)';
+      }
+
+      drawNormalCurve(pe, cpi, tm, ok);
+    }
+
+    function drawNormalCurve(pe = 9059, cpi = 10854, tm = 25000, ok = true) {
+      const canvas = document.getElementById('normal-curve-canvas');
+      if (!canvas) return;
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0) return;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      const W = rect.width;
+      const H = rect.height;
+      ctx.clearRect(0, 0, W, H);
+
+      const minX = -50000, maxX = 50000;
+      const toX = v => ((v - minX) / (maxX - minX)) * (W - 36) + 18;
+      const baseY = H - 28;
+
+      ctx.strokeStyle = '#334155';
+      ctx.beginPath(); ctx.moveTo(18, baseY); ctx.lineTo(W - 18, baseY); ctx.stroke();
+
+      const sd = cpi / 1.4;
+      const peakH = H - 52;
+
+      // Confidence Interval Fill
+      const lowX = Math.max(18, toX(pe - cpi));
+      const highX = Math.min(W - 18, toX(pe + cpi));
+      ctx.beginPath();
+      ctx.moveTo(lowX, baseY);
+      for (let px = lowX; px <= highX; px += 2) {
+        const val = minX + ((px - 18) / (W - 36)) * (maxX - minX);
+        const z = (val - pe) / sd;
+        ctx.lineTo(px, baseY - peakH * Math.exp(-0.5 * z * z));
+      }
+      ctx.lineTo(highX, baseY);
+      ctx.closePath();
+      ctx.fillStyle = ok ? 'rgba(52, 211, 153, 0.22)' : 'rgba(244, 63, 94, 0.25)';
+      ctx.fill();
+
+      // Bell Curve Stroke
+      ctx.beginPath();
+      for (let px = 18; px <= W - 18; px += 2) {
+        const val = minX + ((px - 18) / (W - 36)) * (maxX - minX);
+        const z = (val - pe) / sd;
+        const y = baseY - peakH * Math.exp(-0.5 * z * z);
+        if (px === 18) ctx.moveTo(px, y);
+        else ctx.lineTo(px, y);
+      }
+      ctx.strokeStyle = '#C9A35F';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      // -TM & +TM Lines
+      [-tm, tm].forEach(b => {
+        const bx = toX(b);
+        ctx.strokeStyle = '#FB7185';
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(bx, 16); ctx.lineTo(bx, baseY); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#FB7185';
+        ctx.font = '10px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(b < 0 ? '-TM' : '+TM', bx, 12);
+      });
+
+      ctx.fillStyle = '#E6C88A';
+      ctx.font = '10px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('Ê', toX(pe), baseY + 13);
+    }
+
+    // =========================================================================
+    // 9. CPA EXAM QUIZ (5 QUESTIONS)
+    // =========================================================================
+    const QUIZ_DATA = [
+      {
+        q: '1. Dalam Monetary Unit Sampling (MUS), peluang sebuah akun piutang terpilih sebagai sampel adalah:',
+        opts: [
+          'Sama rata untuk setiap pelanggan tanpa memandang nilai saldonya.',
+          'Proporsional secara langsung dengan nilai saldo moneter ($) akun tersebut.',
+          'Hanya berlaku untuk akun bersaldo di bawah Tolerable Misstatement.',
+          'Ditetapkan secara subjektif melalui metode haphazard sampling.'
+        ],
+        ans: 1,
+        exp: 'MUS mendefinisikan setiap $1 sebagai unit sampling (Probability Proportional to Size), sehingga akun bersaldo besar memiliki peluang terpilih lebih tinggi.'
+      },
+      {
+        q: '2. Sebuah akun tercatat $5.000 namun nilai auditnya $4.000. Jika sampling interval (I) = $20.000, berapakah persentase tainting dan proyeksi salah sajinya?',
+        opts: [
+          'Tainting 20% dan Proyeksi $4.000.',
+          'Tainting 25% dan Proyeksi $5.000.',
+          'Tainting 20% dan Proyeksi $1.000.',
+          'Tainting 80% dan Proyeksi $16.000.'
+        ],
+        ans: 0,
+        exp: 'Tainting = ($5.000 - $4.000) / $5.000 = 20%. Proyeksi = 20% × Interval ($20.000) = $4.000.'
+      },
+      {
+        q: '3. Hubungan antara Acceptable Risk of Incorrect Acceptance (ARIA) dengan ukuran sampel adalah:',
+        opts: [
+          'Berbanding lurus (ARIA makin kecil, sampel makin kecil).',
+          'Berbanding terbalik (ARIA makin kecil, sampel makin besar).',
+          'Tidak memiliki hubungan matematis.',
+          'Hanya berlaku pada pengujian pengendalian.'
+        ],
+        ans: 1,
+        exp: 'Semakin rendah risiko salah terima (ARIA) yang diinginkan auditor, semakin besar ukuran sampel yang wajib diuji.'
+      },
+      {
+        q: '4. Kapan Classical Ratio Estimation lebih efisien dibandingkan Difference Estimation?',
+        opts: [
+          'Saat nilai buku individual tidak tersedia.',
+          'Saat besar salah saji proporsional terhadap nilai buku item.',
+          'Saat tidak ada salah saji sama sekali dalam populasi.',
+          'Saat populasi hanya memiliki 10 item transaksi.'
+        ],
+        ans: 1,
+        exp: 'Ratio Estimation menggunakan rasio salah saji terhadap nilai buku sampel sehingga paling presisi ketika kesalahan berkorelasi proporsional dengan nilai buku.'
+      },
+      {
+        q: '5. Jika Upper Misstatement Bound ($130.000) melebihi Tolerable Misstatement ($100.000), tindakan yang TIDAK tepat dilakukan auditor adalah:',
+        opts: [
+          'Menganalisis karakteristik salah saji untuk mengecek indikasi fraud.',
+          'Meminta klien menginvestigasi dan melakukan jurnal penyesuaian koreksi.',
+          'Menaikkan batas Tolerable Misstatement secara sepihak menjadi $150.000.',
+          'Memperluas ukuran sampel pengujian.'
+        ],
+        ans: 2,
+        exp: 'Auditor tidak boleh menaikkan TM secara arbitrer hanya untuk meloloskan saldo akun yang gagal pengujian.'
+      }
+    ];
+
+    let quizAnswers = {};
+
+    function renderQuizList() {
+      const container = document.getElementById('quiz-list-container');
+      let score = 0;
+
+      container.innerHTML = QUIZ_DATA.map((item, idx) => {
+        const chosen = quizAnswers[idx];
+        const answered = chosen !== undefined;
+        if (answered && chosen === item.ans) score++;
+
+        return `
+          <div class="bg-[#161E2E] p-4 rounded-xl border border-slate-700/70 space-y-2.5">
+            <p class="text-xs font-semibold text-white">${item.q}</p>
+            <div class="space-y-1.5 text-xs">
+              ${item.opts.map((opt, oIdx) => {
+                let cls = 'bg-[#0B0F17] border-slate-800 text-slate-300 hover:border-[#C9A35F]/50';
+                if (answered) {
+                  if (oIdx === item.ans) cls = 'bg-emerald-950/50 border-emerald-500/60 text-emerald-200 font-semibold';
+                  else if (oIdx === chosen) cls = 'bg-rose-950/50 border-rose-500/60 text-rose-200';
+                }
+                return `
+                  <label class="flex items-center gap-2.5 p-2.5 rounded-lg border ${cls} cursor-pointer transition">
+                    <input type="radio" name="qz-${idx}" ${chosen === oIdx ? 'checked' : ''} onchange="selectQuizAns(${idx},${oIdx})" class="accent-[#C9A35F]">
+                    <span>${String.fromCharCode(65 + oIdx)}. ${opt}</span>
+                  </label>
+                `;
+              }).join('')}
+            </div>
+            ${answered ? `<div class="p-2.5 rounded bg-[#0B0F17] border-l-2 border-l-[#C9A35F] text-[11px] text-slate-300"><strong class="text-[#E6C88A]">Pembahasan:</strong> ${item.exp}</div>` : ''}
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('quiz-score-badge').textContent = `${score} / ${QUIZ_DATA.length}`;
+    }
+
+    function selectQuizAns(qIdx, oIdx) {
+      quizAnswers[qIdx] = oIdx;
+      renderQuizList();
+    }
+
+    function resetQuiz() {
+      quizAnswers = {};
+      renderQuizList();
+    }
+
+    // =========================================================================
+    // 10. INITIALIZATION
+    // =========================================================================
+    function renderMath() {
+      if (typeof renderMathInElement === 'function') {
+        try {
+          renderMathInElement(document.body, {
+            delimiters: [
+              { left: '$$', right: '$$', display: true },
+              { left: '$', right: '$', display: false }
+            ],
+            throwOnError: false
+          });
+        } catch (e) {}
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initThreeJS();
+      selectNode3D(3); // Default highlight Node 9 (Sample Size)
+      renderFourteenList();
+      recalcMUS();
+      updateVariablesSim();
+      renderQuizList();
+      renderMath();
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    });
+  </script>
+</body>
+</html>
