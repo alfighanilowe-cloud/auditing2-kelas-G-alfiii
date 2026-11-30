@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Anatomi Interaktif Siklus Penjualan vs Audit (Arens Ch. 14)</title>
+  <style>
+    :root {
+      --bg-color: #0f172a;
+      --card-bg: #1e293b;
+      --border-color: #334155;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent-tracing: #38bdf8;
+      --accent-vouching: #fbbf24;
+      --danger-color: #f87171;
+      --success-color: #4ade80;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', monospace, sans-serif; }
+    body { background-color: var(--bg-color); color: var(--text-main); padding: 20px; display: flex; justify-content: center; }
+
+    .engineering-card {
+      width: 100%;
+      max-width: 900px;
+      background: var(--card-bg);
+      border: 2px solid var(--border-color);
+      border-radius: 8px;
+      padding: 24px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 2px dashed var(--border-color);
+      padding-bottom: 12px;
+      margin-bottom: 20px;
+    }
+
+    .fig-index { font-weight: bold; color: var(--accent-tracing); letter-spacing: 1px; }
+    .machine-title { font-size: 1.2rem; text-transform: uppercase; letter-spacing: 0.5px; }
+
+    .controls-bar {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 20px;
+      justify-content: center;
+    }
+
+    .btn-mode {
+      background: #0f172a;
+      border: 1px solid var(--border-color);
+      color: var(--text-muted);
+      padding: 10px 20px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: bold;
+      transition: all 0.3s ease;
+    }
+
+    .btn-mode.active-tracing {
+      border-color: var(--accent-tracing);
+      color: var(--accent-tracing);
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.3);
+    }
+
+    .btn-mode.active-vouching {
+      border-color: var(--accent-vouching);
+      color: var(--accent-vouching);
+      box-shadow: 0 0 10px rgba(251, 191, 36, 0.3);
+    }
+
+    /* SVG Diagram Canvas */
+    .viewport {
+      background: #090d16;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      padding: 20px;
+      text-align: center;
+      position: relative;
+    }
+
+    svg { width: 100%; height: auto; max-height: 320px; }
+
+    .node-box { fill: #1e293b; stroke: #475569; stroke-width: 2px; transition: all 0.3s; }
+    .node-text { fill: #f8fafc; font-size: 12px; font-weight: bold; text-anchor: middle; }
+    .node-subtext { fill: #94a3b8; font-size: 10px; text-anchor: middle; }
+
+    .flow-arrow { stroke: #475569; stroke-width: 3px; fill: none; transition: all 0.3s; }
+    .flow-arrow.active { stroke-dasharray: 8; animation: flowAnim 1s linear infinite; }
+
+    @keyframes flowAnim {
+      to { stroke-dashoffset: -16; }
+    }
+
+    /* Telemetry & Spec Readout */
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-top: 20px;
+    }
+
+    .telemetry-box {
+      background: #0f172a;
+      border: 1px solid var(--border-color);
+      border-radius: 4px;
+      padding: 14px;
+    }
+
+    .telemetry-title { font-size: 0.85rem; color: var(--text-muted); text-transform: uppercase; margin-bottom: 8px; }
+    .telemetry-value { font-size: 1.1rem; font-weight: bold; }
+
+    .status-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 0.8rem;
+      font-weight: bold;
+    }
+    .badge-danger { background: rgba(248, 113, 113, 0.2); color: var(--danger-color); border: 1px solid var(--danger-color); }
+    .badge-success { background: rgba(74, 222, 128, 0.2); color: var(--success-color); border: 1px solid var(--success-color); }
+
+    .card-footer {
+      margin-top: 20px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-color);
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+
+<div class="engineering-card">
+  <!-- Header Card Frame -->
+  <div class="card-header">
+    <span class="fig-index">FIG 01 // ANATOMY RIG</span>
+    <span class="machine-title">Siklus Penjualan & Audit (PT NDU)</span>
+  </div>
+
+  <!-- Mode Selector Controls -->
+  <div class="controls-bar">
+    <button id="btnTracing" class="btn-mode active-tracing" onclick="setMode('tracing')">
+      ALUR MAJU: TRACING (Pengujian Kelengkapan / Completeness)
+    </button>
+    <button id="btnVouching" class="btn-mode" onclick="setMode('vouching')">
+      ALUR MUNDUR: VOUCHING (Pengujian Keterjadian / Occurrence)
+    </button>
+  </div>
+
+  <!-- SVG Physical Metaphor Diagram -->
+  <div class="viewport">
+    <svg viewBox="0 0 800 220">
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569" id="arrowPath" />
+        </marker>
+      </defs>
+
+      <!-- Connection Lines / Flow Rails -->
+      <path id="path1" class="flow-arrow active" d="M 170 110 L 250 110" marker-end="url(#arrow)" stroke="#38bdf8"/>
+      <path id="path2" class="flow-arrow active" d="M 370 110 L 450 110" marker-end="url(#arrow)" stroke="#38bdf8"/>
+      <path id="path3" class="flow-arrow active" d="M 570 110 L 650 110" marker-end="url(#arrow)" stroke="#38bdf8"/>
+
+      <!-- Stage 1: Dokumen Sumber -->
+      <g transform="translate(30, 60)">
+        <rect id="node1" class="node-box" width="140" height="100" rx="6" stroke="#38bdf8"/>
+        <text class="node-text" x="70" y="45">DOKUMEN SUMBER</text>
+        <text class="node-subtext" x="70" y="65">Customer Order & Surat Jalan</text>
+      </g>
+
+      <!-- Stage 2: Jurnal Penjualan -->
+      <g transform="translate(230, 60)">
+        <rect id="node2" class="node-box" width="140" height="100" rx="6" stroke="#38bdf8"/>
+        <text class="node-text" x="70" y="45">JURNAL PENJUALAN</text>
+        <text class="node-subtext" x="70" y="65">Pencatatan Penjualan Kredit</text>
+      </g>
+
+      <!-- Stage 3: Buku Besar & Sub-Ledger -->
+      <g transform="translate(430, 60)">
+        <rect id="node3" class="node-box" width="140" height="100" rx="6" stroke="#38bdf8"/>
+        <text class="node-text" x="70" y="45">BUKU BESAR</text>
+        <text class="node-subtext" x="70" y="65">Akun Piutang Usaha</text>
+      </g>
+
+      <!-- Stage 4: Laporan Keuangan -->
+      <g transform="translate(630, 60)">
+        <rect id="node4" class="node-box" width="140" height="100" rx="6" stroke="#38bdf8"/>
+        <text class="node-text" x="70" y="45">LAPORAN KEUANGAN</text>
+        <text class="node-subtext" x="70" y="65">Neraca & Laba Rugi</text>
+      </g>
+    </svg>
+  </div>
+
+  <!-- Telemetry & Test Results Grid -->
+  <div class="telemetry-grid">
+    <div class="telemetry-box">
+      <div class="telemetry-title">Mode & Asersi Utama Audit</div>
+      <div id="readoutMode" class="telemetry-value" style="color: var(--accent-tracing);">
+        TRACING (Kelengkapan / Completeness)
+      </div>
+      <p id="readoutDesc" style="font-size: 0.85rem; color: var(--text-muted); margin-top: 6px;">
+        Pengujian dari dokumen pengiriman ke laporan keuangan untuk memastikan tidak ada transaksi penjualan yang kelupaan dicatat (Mendeteksi Understatement).
+      </p>
+    </div>
+
+    <div class="telemetry-box">
+      <div class="telemetry-title">Hasil Attribute Sampling PT NDU (Arens Ch. 14)</div>
+      <div style="font-size: 0.85rem; margin-bottom: 6px;">
+        Otorisasi Kredit: TER 9.0% | SER 20.0% <span class="status-badge badge-danger">DITOLAK</span>
+      </div>
+      <div style="font-size: 0.85rem; margin-bottom: 6px;">
+        Verifikasi Harga: TER 5.0% | SER 10.0% <span class="status-badge badge-danger">DITOLAK</span>
+      </div>
+      <div style="font-size: 0.85rem;">
+        Kelengkapan Surat Jalan: TER 7.0% | SER 0.0% <span class="status-badge badge-success">OK</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Engineering Frame Footer -->
+  <div class="card-footer">
+    <span>Sistem Audit Siklus Penjualan v1.0</span>
+    <span>Rujukan: Arens 18th Ed Ch. 14 & 15</span>
+  </div>
+</div>
+
+<script>
+  function setMode(mode) {
+    const btnTracing = document.getElementById('btnTracing');
+    const btnVouching = document.getElementById('btnVouching');
+    const readoutMode = document.getElementById('readoutMode');
+    const readoutDesc = document.getElementById('readoutDesc');
+    const arrowPath = document.getElementById('arrowPath');
+    const paths = [document.getElementById('path1'), document.getElementById('path2'), document.getElementById('path3')];
+    const nodes = [document.getElementById('node1'), document.getElementById('node2'), document.getElementById('node3'), document.getElementById('node4')];
+
+    if (mode === 'tracing') {
+      btnTracing.className = 'btn-mode active-tracing';
+      btnVouching.className = 'btn-mode';
+      readoutMode.textContent = 'TRACING (Kelengkapan / Completeness)';
+      readoutMode.style.color = 'var(--accent-tracing)';
+      readoutDesc.textContent = 'Pengujian alur maju (Hulu ke Hilir): Memeriksa dari Dokumen Pengiriman menuju ke Buku Besar & Laporan Keuangan untuk mendeteksi transaksi yang belum dicatat (Understatement).';
+      
+      arrowPath.setAttribute('fill', '#38bdf8');
+      paths.forEach(p => p.setAttribute('stroke', '#38bdf8'));
+      nodes.forEach(n => n.setAttribute('stroke', '#38bdf8'));
+    } else {
+      btnVouching.className = 'btn-mode active-vouching';
+      btnTracing.className = 'btn-mode';
+      readoutMode.textContent = 'VOUCHING (Keterjadian & Keberadaan)';
+      readoutMode.style.color = 'var(--accent-vouching)';
+      readoutDesc.textContent = 'Pengujian alur mundur (Hilir ke Hulu): Memeriksa angka pada Laporan Keuangan balik ke Jurnal dan Dokumen Sumber untuk mendeteksi penjualan fiktif (Overstatement).';
+      
+      arrowPath.setAttribute('fill', '#fbbf24');
+      paths.forEach(p => p.setAttribute('stroke', '#fbbf24'));
+      nodes.forEach(n => n.setAttribute('stroke', '#fbbf24'));
+    }
+  }
+</script>
+
+</body>
+</html>
